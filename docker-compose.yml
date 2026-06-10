@@ -1,0 +1,34 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      # required:false lets the stack boot for inspection even before the user
+      # creates .env — tasks then fail fast with a clear "key missing" error.
+      - path: .env
+        required: false
+    environment:
+      # Path of the workspaces dir as seen INSIDE this container:
+      WORKSPACE_ROOT: /data/workspaces
+      # Same dir as seen by the DOCKER HOST. Sandbox bind mounts are resolved
+      # by the host daemon, so they must use host paths (sibling-container
+      # pattern — we mount the docker socket, we do NOT run docker-in-docker).
+      HOST_WORKSPACE_ROOT: ${PWD}/workspaces
+      # Repo mounted read-only into every sandbox at /workspace/repo.
+      # Defaults to this project itself, which is what the demo analyzes.
+      HOST_REPO_PATH: ${HOST_REPO_PATH:-${PWD}}
+    volumes:
+      # Control plane needs the docker API to create/destroy sandboxes.
+      # This is root-equivalent on the host — acceptable for a local MVP,
+      # replaced by a dedicated runtime API in production (see README).
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Shared so the API container can create per-task dirs that the host
+      # daemon can then bind-mount into sandboxes.
+      - ./workspaces:/data/workspaces
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12

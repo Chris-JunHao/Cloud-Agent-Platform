@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Agent Platform</title>
+<style>
+  :root { --bg:#0f1117; --panel:#181b24; --line:#2a2f3d; --txt:#d7dae2; --dim:#8a90a3; --acc:#e8a849; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.5 "SF Mono", Menlo, monospace; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 28px 18px; }
+  h1 { font-size:18px; letter-spacing:.5px; } h1 em { color:var(--acc); font-style:normal; }
+  textarea { width:100%; height:90px; background:var(--panel); color:var(--txt);
+             border:1px solid var(--line); border-radius:8px; padding:10px; resize:vertical; font:inherit; }
+  button { margin-top:8px; background:var(--acc); color:#1a1405; border:0; border-radius:8px;
+           padding:9px 22px; font:inherit; font-weight:700; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  #meta { color:var(--dim); margin:14px 0 6px; }
+  #log { background:var(--panel); border:1px solid var(--line); border-radius:8px;
+         padding:12px; min-height:200px; max-height:540px; overflow:auto; white-space:pre-wrap; word-break:break-word; }
+  .ev { margin:2px 0; }
+  .t-tool_call    { color:#7aa2f7; } .t-tool_result  { color:#9ece6a; }
+  .t-tool_result.err { color:#f7768e; }
+  .t-assistant_text { color:var(--txt); } .t-task_completed { color:var(--acc); font-weight:700; }
+  .t-task_failed { color:#f7768e; font-weight:700; } .t-sys { color:var(--dim); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>⬢ Cloud Agent Platform <em>MVP</em></h1>
+  <textarea id="prompt">Read the repository mounted at /workspace/repo, find every TODO comment in the source code, and write a markdown report to /workspace/report.md listing each TODO with its file, line number and content. Finish with a short summary.</textarea>
+  <br><button id="go">Run agent</button>
+  <div id="meta"></div>
+  <div id="log"></div>
+</div>
+<script>
+const log = document.getElementById('log'), meta = document.getElementById('meta'), btn = document.getElementById('go');
+
+function line(cls, text) {
+  const d = document.createElement('div');
+  d.className = 'ev ' + cls; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+}
+
+function render(e) {
+  switch (e.type) {
+    case 'task_queued':      return line('t-sys', '▸ queued');
+    case 'task_started':     return line('t-sys', '▸ running (worker ' + e.worker + ')');
+    case 'sandbox_creating': return line('t-sys', '▸ creating sandbox (' + e.image + ')');
+    case 'sandbox_ready':    return line('t-sys', '▸ sandbox ready: ' + e.container_id);
+    case 'sandbox_destroyed':return line('t-sys', '▸ sandbox destroyed');
+    case 'iteration':        return line('t-sys', '── iteration ' + e.n + ' (tokens: ' + e.tokens_used + ') ──');
+    case 'assistant_text':   return line('t-assistant_text', e.text);
+    case 'tool_call':        return line('t-tool_call', '⚙ ' + e.tool + ' ' + JSON.stringify(e.input).slice(0, 300));
+    case 'tool_result':      return line('t-tool_result' + (e.is_error ? ' err' : ''), '→ ' + e.preview.slice(0, 300));
+    case 'budget_exhausted': return line('t-sys', '! token budget exhausted, wrapping up');
+    case 'max_iterations_reached': return line('t-sys', '! iteration limit reached, wrapping up');
+    case 'task_completed':   return line('t-task_completed', '✔ COMPLETED (' + e.iterations + ' iterations, ' + e.tokens_used + ' tokens)\n' + e.result);
+    case 'task_failed':      return line('t-task_failed', '✘ FAILED: ' + e.error);
+  }
+}
+
+btn.onclick = async () => {
+  btn.disabled = true; log.innerHTML = '';
+  const r = await fetch('/api/tasks', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({prompt: document.getElementById('prompt').value})
+  });
+  const {task_id} = await r.json();
+  meta.textContent = 'task_id: ' + task_id;
+  const es = new EventSource('/api/tasks/' + task_id + '/events');
+  es.onmessage = (m) => {
+    const e = JSON.parse(m.data);
+    render(e);
+    if (e.type === 'task_completed' || e.type === 'task_failed') { es.close(); btn.disabled = false; }
+  };
+  es.onerror = () => { es.close(); btn.disabled = false; };
+};
+</script>
+</body>
+</html>
