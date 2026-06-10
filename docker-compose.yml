@@ -14,7 +14,12 @@ services:
       # Same dir as seen by the DOCKER HOST. Sandbox bind mounts are resolved
       # by the host daemon, so they must use host paths (sibling-container
       # pattern — we mount the docker socket, we do NOT run docker-in-docker).
-      HOST_WORKSPACE_ROOT: ${PWD}/workspaces
+      #
+      # macOS / Linux : set automatically from $PWD (shell always provides it).
+      # Windows (PS)  : $PWD is not in the environment — run setup.ps1 once,
+      #                 which writes HOST_WORKSPACE_ROOT and HOST_REPO_PATH into
+      #                 .env using forward-slash Windows paths (C:/Users/...).
+      HOST_WORKSPACE_ROOT: ${HOST_WORKSPACE_ROOT:-${PWD}/workspaces}
       # Repo mounted read-only into every sandbox at /workspace/repo.
       # Defaults to this project itself, which is what the demo analyzes.
       HOST_REPO_PATH: ${HOST_REPO_PATH:-${PWD}}
@@ -22,7 +27,10 @@ services:
       # Control plane needs the docker API to create/destroy sandboxes.
       # This is root-equivalent on the host — acceptable for a local MVP,
       # replaced by a dedicated runtime API in production (see README).
-      - /var/run/docker.sock:/var/run/docker.sock
+      #
+      # macOS / Linux / Windows (WSL2 backend, default): /var/run/docker.sock
+      # Windows (Hyper-V backend): set DOCKER_SOCK=//./pipe/docker_engine in .env
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:${DOCKER_SOCK:-/var/run/docker.sock}
       # Shared so the API container can create per-task dirs that the host
       # daemon can then bind-mount into sandboxes.
       - ./workspaces:/data/workspaces

@@ -42,14 +42,23 @@ class DockerSandbox:
 
     # -- lifecycle -----------------------------------------------------------
 
+    @staticmethod
+    def _docker_path(p: str) -> str:
+        """Normalize to forward slashes.
+        Docker Desktop (and dockerd) requires forward slashes in bind-mount
+        source paths even on Windows hosts; backslashes are rejected silently."""
+        return p.replace("\\", "/")
+
     def start(self) -> str:
         self._ensure_image()
+        ws_host = self._docker_path(self.host_workspace_dir)
         volumes = {
-            self.host_workspace_dir: {"bind": "/workspace", "mode": "rw"},
+            ws_host: {"bind": "/workspace", "mode": "rw"},
         }
         if self.host_repo_dir:
             # Read-only: the agent can analyze the repo but never mutate it.
-            volumes[self.host_repo_dir] = {"bind": "/workspace/repo", "mode": "ro"}
+            repo_host = self._docker_path(self.host_repo_dir)
+            volumes[repo_host] = {"bind": "/workspace/repo", "mode": "ro"}
 
         self.container = self._client.containers.run(
             settings.sandbox_image,

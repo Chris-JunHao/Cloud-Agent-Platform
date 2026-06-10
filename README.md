@@ -115,9 +115,11 @@ sequenceDiagram
 | 沙箱通信 | `docker exec` + base64 写文件 | 免 agent 侧驻留进程;base64 round-trip 规避一切 shell 引号转义坑 |
 | 沙箱镜像 | `python:3.12-slim`(与 api 同底) | arm64/amd64 双架构官方镜像,Apple Silicon 无 platform 报错;同底减少一次拉取 |
 
-## 如何运行(macOS)
+## 如何运行
 
-前置:Docker Desktop 已启动;`docker compose` v2。
+前置条件:Docker Desktop 已启动;`docker compose` v2;Python 3.9+。
+
+### macOS / Linux
 
 ```bash
 # 1. 配置密钥(唯一的手工步骤)
@@ -127,18 +129,64 @@ cp .env.example .env
 # 2. 一键启动
 docker compose up -d --build
 
-# 3. 打开 Web UI(可选):http://localhost:8000
+# 3. 跑端到端 Demo
+bash demo.sh          # 原始 Bash 版(需要 curl)
+# 或者
+python demo.py        # 纯 Python 版,无额外依赖
 ```
 
 > Apple Silicon 与 Intel 均可:所有镜像为官方多架构镜像,无需任何 platform 参数。
 
-### 跑端到端 Demo
+---
 
-```bash
-bash demo.sh
+### Windows (PowerShell)
+
+Windows 下 `$PWD` 不会自动注入 docker-compose 环境,需先用 `setup.ps1` 写入正确的宿主机路径。
+
+```powershell
+# 1. 配置密钥
+Copy-Item .env.example .env
+#    用记事本/VSCode 编辑 .env,填入 ANTHROPIC_API_KEY=sk-ant-...
+
+# 2. 一键初始化 + 启动(会写 HOST_WORKSPACE_ROOT / HOST_REPO_PATH 并 docker compose up)
+powershell -ExecutionPolicy Bypass -File setup.ps1
+
+# 3. 跑端到端 Demo
+python demo.py
 ```
 
-它会:提交任务「读取本仓库(只读挂载在沙箱 `/workspace/repo`)→ 找出所有 TODO → 写报告到 `/workspace/report.md`」,实时打印 agent 的每一次思考、工具调用与结果,最后输出生成的报告(宿主机路径 `workspaces/<task_id>/report.md`)。
+**说明:**
+- `setup.ps1` 将宿主机路径以 Docker 要求的正斜杠格式写入 `.env`,之后直接 `docker compose up -d --build` 也可复用。
+- Demo 使用 `demo.py`(纯 Python stdlib,跨平台);`demo.sh` 需要 WSL2/Git Bash 才能在 Windows 运行。
+- 默认 WSL2 后端:Docker socket 路径与 Linux 相同(`/var/run/docker.sock`),无需额外配置。
+- 如使用 Hyper-V 后端(少见),在 `.env` 中添加 `DOCKER_SOCK=//./pipe/docker_engine`。
+
+---
+
+### Windows (WSL2 内部)
+
+在 WSL2 终端中运行与 macOS/Linux 完全相同:
+
+```bash
+# 在 WSL2 shell 里
+cp .env.example .env
+# 编辑 .env 填入 ANTHROPIC_API_KEY
+
+docker compose up -d --build
+bash demo.sh          # 或 python demo.py
+```
+
+---
+
+### 跑端到端 Demo(说明)
+
+Demo 会:提交任务「读取本仓库(只读挂载在沙箱 `/workspace/repo`)→ 找出所有 TODO → 写报告到 `/workspace/report.md`」,实时打印 agent 的每一次思考、工具调用与结果,最后输出生成的报告(宿主机路径 `workspaces/<task_id>/report.md`)。
+
+| 平台 | 推荐 Demo 命令 |
+|---|---|
+| macOS / Linux | `bash demo.sh` 或 `python demo.py` |
+| Windows PowerShell | `python demo.py` |
+| Windows WSL2 | `bash demo.sh` 或 `python demo.py` |
 
 ### API 速览
 
